@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- With **Let screen share see games** on, Discord fills the screen at full resolution. It used to look blurry when no game was running, because it was drawn at 1280x800 and stretched.
+
 ## 0.4.0 (2026-11-19)
 
 - New setting, **Let screen share see games**: Discord runs next to your games, so you can pick the game in Discord's screen share. Before, the game wasn't listed and **Entire screen** was black. See Sharing your game in the README.

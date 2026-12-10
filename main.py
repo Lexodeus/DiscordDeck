@@ -393,6 +393,47 @@ async def set_root_window_focus(window: int):
                   "-set", "GAMESCOPECTRL_BASELAYER_WINDOW", str(window), display=display)
 
 
+async def display_size(display: str | None) -> tuple[int, int] | None:
+    _, out = await run("xdotool", "getdisplaygeometry", display=display)
+    values = out.split()
+    return (int(values[0]), int(values[1])) if len(values) == 2 and all(v.isdigit() for v in values) else None
+
+
+async def fit_to_game_display(window: int, window_class: str):
+    """
+    Gamescope starts the game display at 1280x800 and only resizes it for a game, so with no game running Discord
+    would be drawn there at 1280x800 and scaled up to the screen. Asks gamescope to size the display like Steam's
+    when no game window is on it (a running game keeps its resolution), then sizes the client's window to fill it.
+    """
+    screen, current = await display_size(None), await display_size(client_display)
+    if screen is None or current is None:
+        return
+    if current != screen:
+        _, out = await client_run("xdotool", "search", "--onlyvisible", "--maxdepth", "1", "--class", window_class)
+        own = {int(w) for w in out.split() if w.isdigit()}
+        # The search includes the root window
+        _, out = await client_run("xwininfo", "-root")
+        root = re.search(r"Window id: (0x[0-9a-fA-F]+)", out)
+        if root:
+            own.add(int(root.group(1), 16))
+        if not set(await visible_top_level_windows()) - own:
+            _, out = await client_run("xprop", "-root", "GAMESCOPE_XWAYLAND_SERVER_ID")
+            server = parse_cardinals(out)
+            if server:
+                await run("xprop", "-root", "-f", "GAMESCOPE_XWAYLAND_MODE_CONTROL", "32c",
+                          "-set", "GAMESCOPE_XWAYLAND_MODE_CONTROL", f"{server[0]}, {screen[0]}, {screen[1]}, 0")
+                for _ in range(10):
+                    await asyncio.sleep(0.1)
+                    current = await display_size(client_display)
+                    if current == screen:
+                        decky.logger.info(f"Resized the game display to {screen[0]}x{screen[1]}")
+                        break
+    _, geometry = await client_run("xdotool", "getwindowgeometry", "--shell", str(window))
+    size = dict(line.split("=", 1) for line in geometry.splitlines() if "=" in line)
+    if current and (int(size.get("WIDTH", 0)), int(size.get("HEIGHT", 0))) != current:
+        await client_run("xdotool", "windowmove", str(window), "0", "0", "windowsize", str(window), *map(str, current))
+
+
 async def park_pointer() -> tuple[int, int] | None:
     """
     Moves the mouse pointer to the bottom-right corner, where Steam keeps it, and returns where it was (None if it was
@@ -694,6 +735,9 @@ class Plugin:
         self.shown_window = window
         if client_display:
             await name_untitled_windows()
+            app = await self._active_app()
+            if app:
+                await fit_to_game_display(window, APPS[app][1])
         if self.pointer:
             await client_run("xdotool", "mousemove", *map(str, self.pointer))
             self.pointer = None
