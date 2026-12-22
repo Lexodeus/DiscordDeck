@@ -4,6 +4,7 @@
 
 ### Fixes
 
+- The controller buttons work in Discord again after the December 2026 Steam update. Steam had stopped using DiscordDeck's controller layout. If you changed the layout in Steam, your changes are back too.
 - With **Let screen share see games** on, Discord fills the screen at full resolution. It used to look blurry when no game was running, because it was drawn at 1280x800 and stretched.
 
 ## 0.4.0 (2026-11-19)
